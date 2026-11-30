@@ -13,6 +13,8 @@ Guía operativa y técnica para agentes de IA que colaboren en el desarrollo, ma
 
 ## 2. Antes de tocar código
 
+- Lee `docs/diseno-y-arquitectura.md`: capas, flujos, estado, seguridad y despliegue.
+
 **CodeGraph** (índice de símbolos del repo): usa `codegraph_explore` (`query`, `maxFiles`, `projectPath`) antes de un grep masivo o de leer varios archivos; devuelve fuente verbatim, rutas de llamada e impacto.
 
 - `codegraph sync /home/ivan/software-dev/fluxblog-ui` tras editar, pull o cambiar de rama (incremental, uso normal).
@@ -129,6 +131,19 @@ fluxblog-ui/
 
 ## 5. Arquitectura y flujo de datos
 
+| Dimensión | Valor |
+| :--- | :--- |
+| **Tipo de aplicación** | Sitio estático (Astro SSG) + Edge Functions |
+| **Arquitectura** | SSG + Edge API |
+| **Modelo de datos** | Sin DB; API de Payload; Pagefind; Zustand |
+| **Renderizado** | SSG (Astro) |
+| **Estado** | Zustand (tema/idioma) |
+| **i18n** | Astro i18n (`es`/`en`) |
+| **Auth** | No aplica (público) |
+| **Rate limiting** | No aplica |
+| **Validación** | Zod (respuestas de Payload) |
+| **Migraciones** | No aplica (sin DB) |
+
 - **Generación estática:** durante `bun run build`, `src/lib/payload.ts` consulta la API de Payload y `src/lib/schemas.ts` valida las respuestas con Zod; el resultado son páginas estáticas por ruta ES/EN.
 - **Búsqueda:** Pagefind indexa el HTML generado al final del build y la búsqueda se resuelve en el cliente (`SearchDialog.tsx`, `SearchPage.astro`).
 - **Estado del cliente:** mínimo y persistido con Zustand, limitado a las preferencias de tema e idioma.
@@ -175,6 +190,18 @@ bun run lint
 
 ## 8. Convenciones y reglas críticas
 
+### 8.1 Ejecución de checks
+
+- No ejecutar tests ni linter de forma reactiva tras cada cambio; acumula los cambios y corre todo una sola vez al final.
+
+### 8.2 Estilo de código
+
+- Español en código, comentarios y documentación.
+- Tipado estricto: sin `any`; interfaces explícitas.
+- Comentarios de una línea explicando el *por qué*.
+
+### 8.3 Reglas de negocio y seguridad
+
 1. **Commit y push:** prohibido ejecutar `git commit` o `git push` sin autorización explícita del usuario.
 2. **No hidratar componentes innecesariamente:** priorizar siempre componentes nativos `.astro` sin JavaScript en el cliente. Usar React (`client:load`, `client:idle`) única y exclusivamente para elementos verdaderamente interactivos (ej: `SettingsMenu.tsx`).
 3. **No romper el renderizado de Lexical:** cualquier adición o cambio en los tipos de contenido de Payload debe reflejarse en `src/components/LexicalRenderer.astro`.
@@ -186,3 +213,10 @@ bun run lint
 - **Ramas:** todo el desarrollo se realiza en `develop`; el merge a `main` solo se hace con aprobación explícita.
 - **Mensajes:** Conventional Commits en minúsculas y en español (`feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`).
 - **Despliegue:** Cloudflare Pages sirve el sitio estático y las Pages Functions de `functions/`; el pipeline `.github/workflows/ci-cd.yml` ejecuta lint, test, build y deploy.
+
+## 10. CI/CD
+
+- **Disparadores:** `push` y `pull_request` a `main`/`develop`; `concurrency` con cancelación de ejecuciones previas.
+- **Jobs (`.github/workflows/ci-cd.yml`):** `lint` → `test` → `deploy`.
+  - `deploy` publica en **Cloudflare Pages** (`wrangler pages deploy dist/ --project-name=fluxblog-ui --branch=main`) solo en `push` a `main` y con todo verde.
+- **Escaneo de secretos:** `gitleaks` (workflow reutilizable `ivndv/.github`).
